@@ -1,0 +1,176 @@
+---
+title: "Report on the coded-wire tag program for Chinook and Coho salmon produced by WDFW Columbia River Basin hatcheries"
+author: 
+  - name: Matt Siskey
+    orcid: 0000-0002-7834-4749
+    corresponding: true
+    email: matthew.siskey@dfw.wa.gov
+    affiliations:
+      - Washington Department of Fish & Wildlife
+keywords:
+  - Pacific salmon
+  - smolt-adult-return
+  - coded-wire tags
+plain-language-summary: |
+  Missing production report
+key-points:
+  - A framework was developed to standardize smolt-adult metric calculations.
+date: last-modified
+bibliography: references.bib
+nocite: '@*' 
+number-sections: false
+lightbox: true
+project:
+  type: manuscript
+execute:
+  freeze: auto
+format:
+  pdf:
+    toc: true
+  html:
+    toc: true
+format-links:
+  - pdf
+params:
+  smolt: true
+  sp: "1"
+  run: "1"
+  system: "r5_lewis"
+  yr_trim: true
+  yr_start:  2013
+  yr_end: 2019
+  adult_age: 3
+  cwt_expanded: "sar_total" # sar_total, sar_cwt
+  dash_ms: "ms"
+---
+
+# Executive Summary
+
+The coded-wire tag (CWT) and recovery program at Columbia River hatcheries is a critical component of the U.S. west coast salmonid CWT program. Washington Department of Fish and Wildlife (WDFW), Oregon Department of Fish and Wildlife (ODFW), the Yakama Nation and the United States Fish and Wildlife Service (USFWS) all operate salmon and steelhead rearing programs in the Columbia River basin. One portion of this report focuses on the WDFW CWT Chinook and Coho salmon releases from Columbia River basin hatcheries in 2013. The remainder of the report summarizes the recoveries of CWTs for Chinook brood years 2002 to 2007 and Coho brood years 2008-2010 (brood years expected to have completed spawning by the end of 2013). 
+
+Accurate assessments of survival for each hatchery reared salmon stock, contributions of individual stocks to fisheries, and assessing impacts to ESA listed species both inseason and post-season requires tagging of a proportion of each hatchery brood by species and run. CWTs are inserted into a proportion of production groups released from Columbia Basin hatcheries. This provides a holistic assessment of survival and catch distribution over time and addresses measures in the Northwest Power and Conservation Council’s (NWPCC) Columbia River Basin Fish and Wildlife Program (2014). 
+
+The WDFW CWT Columbia River basin program has three main objectives: 1) implant CWTs in each run of Chinook and Coho at every Columbia Basin WDFW hatchery to enable evaluation of survival and catch distribution over time, 2) recover CWTs from the snouts of fish tagged under Objective 1, and report recoveries to Regional Mark Information System (RMIS) so that estimates can be made for survival and type of recovery for each species and run, and 3) analyze findings under Objective 2 in an annual report for all broods of spring, summer, and fall Chinook and early and late Coho salmon released from WDFW Columbia Basin hatcheries. 
+
+For Objective 1, CWTs were implanted in 2013 for some of the fish from each species and run released from almost every WDFW hatchery in the Columbia Basin. For Objective 2, all snouts containing CWTs recovered for spring, summer and fall Chinook salmon from brood years 2002 to 2007 and for early and late Coho salmon from brood years 2008 to 2010 were decoded and data were sent to RMIS. These brood years should have completed their spawning migration in 2013. This report fulfills Objective 3 by summarizing CWT tagging and recovery information, including detailed information on survival rates and types of recoveries.
+
+
+# Introduction
+
+Beginning in 1971, with funding from the Mitchell Act, some hatcheries in the Columbia River basin began coded-wire tagging spring and fall Chinook salmon. In 1972 and 1974, coded-wire tagging of Coho and summer Chinook began at some hatcheries. In September 1989, under contract from the Bonneville Power Administration (BPA), WDFW began coded wire tagging production groups of salmon not tagged by existing programs (i.e. missing production groups). BPA funding greatly expanded the CWT program in the Columbia River basin. Beginning in FY2014, BPA no longer funded CWT tagging activities in this area. Instead, CWT tagging continues with the same objectives but with most of the funding provided through the Mitchell Act and additional funding from Tacoma Power and PacifiCorp. Some of the funding for the collection of CWTs in the Columbia River basin also transitioned to Mitchell Act in FY2016. 
+
+As salmon migrate and mature in the ocean they distribute up and down the west coast of the United States, including Canada and Alaska. During this time they are subject to harvest in ocean fisheries and, as they return to their natal streams, freshwater fisheries as well. Each fishery, hatchery and spawning area is sampled to recover CWTs. The Coded Wire Tag Recovery Program, managed by PSMFC and funded by both Mitchell Act and BPA, is responsible for recovering most of the CWTs from throughout the west coast, including the Columbia River. CWT recovery data are reported to the Pacific States Marine Fisheries Commission (PSMFC) and stored in RMIS. The Regional Mark Processing Center (www.rmpc.org) manages RMIS, which is part of the Coded Wire Tag Recovery Program. The RMIS database allows evaluation of the distribution of each brood of hatchery release by species and run. 
+
+Data generated by CWTs are used to evaluate hatchery effectiveness. Obtaining contiguous data allows for analysis of annual variation in the number of adults produced each year. These data are used to estimate smolt to adult return survival, stock contribution rates to each fishery, and distribution of populations for every hatchery or wild production group. Calculated survival and contribution rates are used as relative measures of each production group's effectiveness in meeting program goals, which directs future efforts in maintaining or enhancing fish runs in the Columbia Basin and provides valuable information to salmon harvest managers. Recovery of CWTs also results in an annual calculation of stray rates into non-natal hatcheries and spawning grounds, aiding in producing accurate estimates of wild and hatchery origin fish populations. 
+
+The CWT program contributes to determining the limiting factors or threats to desired habitat or fish performance in the estuary/ocean by providing a method to calculate smolt to adult survival and recovery distribution. Measurement of effects on populations requires methodology to accurately estimate populations and this requires estimation and removal of strays and estimation of recovery type. In addition, multiple releases of CWT fish can be made from a particular brood year by hatchery, species and run to indicate effects of differences in timing of release, size at release, and release location. These results can then be used to aid in estimating estuary/ocean survival.
+
+WDFW uses these data to meet compliance under Section 7 and Section 10 consultation with the National Marine Fisheries Service, which regulates hatchery production under the Endangered Species Act. These include monitoring and evaluating annual Proportion Natural Influence (PNI), Natural Origin Spawners (NOS), Proportion of Hatchery-Origin Spawners (pHOS), marking rates, production information, and description of relevance to Hatchery Scientific Review Group (HSRG) recommendations or Hatchery Genetic Management Plans (HGMPs). Determination of smolt to adult survival rates and recovery dispositions are also used to estimate the extent to which hatchery programs are meeting mitigation production requirements and operational objectives as laid out in HGMPs.
+
+Data generated by the CWT program are used to assess Columbia River basin Chinook and Coho salmon stock composition, stock specific abundance, catch, and age distribution both in-season and post-season for river sport and commercial fisheries throughout the year. Mark selective fisheries, terminal fisheries, and alternative gear all rely on these data to determine impacts on ESA-listed populations and effectiveness of changes in season, gear type, catch area, etc. to reduce ESA-listed impacts. In addition, data generated by CWTs are used by fishery managers to assess long-term changes in stock abundance, in modeling wild stock abundance, for run reconstruction analysis and run size forecasting, and to meet obligations under U.S. v. Oregon (2008) and the Pacific Salmon Treaty (1985). A statistically viable CWT program addresses many of the status and trend needs for fish population monitoring in the Columbia River basin. This report presents release and recovery information by complete brood year for each species and run.
+
+{{< embed notebooks/psalmon_sar_sas.qmd#tbl-data >}}
+
+# Methods
+
+In 2013, CWTs were applied to spring, summer and fall Chinook salmon and early and late Coho released from Columbia Basin WDFW hatcheries (Figure 1). A quality control plan was provided at each CWT location. CWTs were implanted into snouts of juvenile fish and the adipose fin was removed from every tagged fish, except when CWTs are used in a double-index study group (for complete procedures see Nandor et al. 2009).
+
+CWTs were recovered through long standing programs for sampling: commercial and sport fisheries, hatchery returns, and freshwater spawning grounds. Sampling of the catch was conducted by state and federal agencies operating in offshore ocean (i.e., federal waters), coastal ocean (i.e., state waters) and freshwater areas of Alaska, Canada, Washington, Oregon, and California. Juvenile salmon released from the Columbia River basin are recovered from fisheries throughout these areas.
+
+In the Columbia River basin, CWTs were collected from fish sampled by WDFW personnel. CWTs were detected with a positive indication from an electronic wand passed over fish snouts. Snouts with CWTs were removed, frozen and transported to the WDFW Fish Identification lab in Olympia, WA. At the lab, tags were recovered from the snouts, read and stored. CWTs applied by WDFW but recovered by other agencies were sent to the WDFW lab for verification.
+
+CWT release and recovery data, sampling rates, and ratios of marked to unmarked fish in the sample were reported to the PSMFC and stored in RMIS. Recoveries of CWTs were expanded by RMIS to represent the total adult population for each species and run by brood year. WDFW personnel analyzed catch information and calculated survival rates by fishery and escapement area and provided summarized data for each hatchery. Survival estimates were calculated by dividing the total estimated expanded recoveries by the total number of tagged fish released. Percent of recoveries for each disposition at recovery are calculated by dividing the total estimated recoveries in each fishery or escapement by the total number of estimated recoveries.
+
+Locations of tag recoveries are provided in this report for spring, summer and fall Chinook salmon from brood years 2002 to 2007 and for early and late Coho salmon from brood years 2008 to 2010. These brood years should have completed their spawning migration in 2013. More recent recovery data could not be included because they were not yet complete in RMIS. For each species, the number of brood years that represents the maximum lifespan is included in the report (i.e., six years for Chinook and 3 years for Coho).
+
+The CWT recovery data in this report should be viewed as preliminary for the most recent brood years (i.e. 2010 for Coho and 2007 for Chinook). Analysis for this report relies on the data available through RMIS at the time when the dataset was compiled (approximately six months prior to completing the report). In rare cases, CWTs may not arrive for several years after collection, which in turn causes delays in finalizing the recovery data in RMIS. WDFW relies on all west coast co-managers assistance to ensure tags are available for analysis at the appropriate time.
+
+{{< embed notebooks/psalmon_sar_sas.qmd#tbl-data00 >}}
+
+# Results
+
+Data will be reported on:
+
+- Lower Columbia Fall Chinook
+- Upper Columbia Fall Chinook
+- Spring Chinook
+- Summer Chinook
+- Early Coho
+- Late Coho
+
+Region 5 Hatcheries involved in production of these stocks include:
+
+- Cowlitz Salmon Hatchery
+- Elochoman Hatchery
+- Fallert Creek Hatchery
+- Grays River
+- Kalama Falls Hatchery
+- Klickitat Hatchery
+- Lewis Hatchery
+- North Toutle Hatchery
+- Washougal Hatchery
+
+Hatcheries from regions 1-3 are also involved in production of these stocks, including:
+
+- Eastbank Hatchery Complex
+- Lyons Ferry Hatchery
+- Methow Hatchery
+- Priest Rapids Hatchery
+- Ringold Hatchery
+- Turtle Rock Hatchery
+- Wells Hatchery
+
+{{< embed notebooks/psalmon_sar_sas.qmd#fig-dat0 >}}
+
+## Releases
+
+TEXT
+
+## Recoveries by fate
+
+TEXT
+
+## Smolt-adult Return
+
+TEXT
+
+# Summary
+
+Lower Columbia Fall Chinook (Tule) had a mean survival rate of 0.7% in 1971 to 2007 for the six hatcheries involved, with a maximum of 6.4% in 1974 (Appendix B). For 2002 to 2007 brood years, the mean survival rate was 0.2%. The 2007 brood had a mean survival rate of 0.4%, double the previous year. For brood years 2002 to 2007, hatchery and spawning escapement account for over 50% of the expanded CWT recoveries at five of the six hatcheries producing tule fall Chinook as of 2007 (the Elochoman Hatchery was the only one below 50%) (Table 6). Canadian fisheries had the second highest percent of expanded CWT recoveries (18%).
+
+Upper Columbia fall Chinook (Upriver Brights) had a mean survival rate of 0.7% in 1975 to 2007 for the four hatcheries involved, with a maximum of 4.7% in 1983 (Appendix B). For 2002 to 2007 brood years, the mean survival rate was 0.4%. The 2007 brood had a mean survival rate of 0.8%, the highest since 1984. For brood years 2002 to 2007 either hatchery escapement or Columbia River commercial/treaty fisheries were the sources of the highest number of CWT expanded recoveries for the four hatcheries that produced upriver bright fall Chinook (Table 8).
+
+Spring Chinook had a mean survival rate of 1.2% in 1971 to 2007 for the nine hatcheries involved, with a maximum of 6.5% in 1983 (Appendix B). For 2002 to 2007 brood years, the mean survival rate was 0.4%. The 2007 brood had a mean survival rate of 0.3%, less than half of the previous year. Hatchery and spawning escapement accounted for the majority of the expanded CWT recoveries (Table 10).
+
+Summer Chinook had a mean survival rate of 0.5% in 1976 to 2007 for the nine hatcheries involved, with a maximum of 1.9% in 1983 (Appendix B). For 2002 to 2007 brood years, the mean survival rate was 0.6%. The 2007 brood had a mean survival rate of 0.3%, the lowest since 1999. Over half the Spring Chinook CWT recoveries for brood years 2002 to 2007 were from spawning escapement and Columbia River commercial/treaty fisheries (Table 12).
+
+Early Coho (Type S) had a mean survival rate of 1.7% in 1972 to 2010 for the three hatcheries involved, with a maximum of 4.8% in 1986 (Appendix B). For 2008 to 2010 brood years, the mean survival rate was 1.2%. The 2010 brood had a mean survival rate of 1.4%, almost triple the previous year. Hatchery escapement accounted for the majority of tag recoveries at the three hatcheries that released broods in 2008 to 2010 (Table 14).
+
+Late Coho (Type N) had a mean survival rate of 1.8% in 1972 to 2010 for the three hatcheries involved, with a maximum of 6.3% in 1986 (Appendix B). For 2008 to 2010 brood years, the mean survival rate was 0.8%. The 2010 brood had a mean survival rate of 0.9%, more than double the previous year. Late Coho varied in the location where most recoveries occurred, with hatchery escapement, Washington coastal sport, and Columbia River commercial being the most common sources (Table 16). Late Coho are typically caught at a higher rate than early Coho in the Columbia River commercial/tribal fisheries and in the Washington coastal fisheries; however, for the 2008-2010 broods, this was true only for Washington coastal fisheries. Hatchery escapement recoveries were higher for early Coho than for late Coho. Shorter Chinook seasons and the use of large mesh gear to harvest the larger Chinook have kept the early Coho catch down in the Columbia River commercial/treaty fisheries, while the late fall fishery is mainly a Coho fishery. These factors probably contribute to the higher early Coho hatchery and Spawning escapement.
+
+Two of the five hatcheries that were producing Type S Coho stopped production. Grays Hatchery switched to production of Type N Coho starting with the 2007 brood and Elochoman Hatchery closed in the fall of 2008, leaving North Toutle, Fallert, and Lewis Hatcheries producing Type S Coho. Also, the closure of Elochoman Hatchery in 2008 decreased the number of hatcheries producing Type N Coho from seven to six (including Grays Hatchery).
+
+Within some species and runs there was a high amount of variability in the tagging rates for released broods. This is primarily due to the different levels of funding that has been available for each hatchery. Among species and runs the tagging rates also varied considerably, this is mainly due to the priority level of each. Priority can be determined by the length of time the tagging has been conducted, the relative numbers of releases for the run or the relative likelihood of tags being recovered for that run.
+
+The coded-wire tag program continues to be an effective tool for monitoring survival, relative contributions to fisheries, and stray rates. All objectives were achieved for this project during the time-periods covered by this report.
+
+# References {.unnumbered}
+
+::: {#refs} 
+:::
+
+# Appendix A: Detailed release information
+
+TEXT
+
+# Appendix B: Detailed recovery information
+
+TEXT
+
+# Appendix C: Calculations for smolt-adult return
+
+TEXT
+
+# Appendix D: Project repository information
+
+TEXT

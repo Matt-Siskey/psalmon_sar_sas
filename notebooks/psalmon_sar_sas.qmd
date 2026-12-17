@@ -7,22 +7,19 @@ params:
   run: "1"
   system: "r5_lewis"
   yr_trim: true
-  yr_start:  1970
-  yr_end: 2020
+  yr_start: 2013
+  yr_end: 2019
   adult_age: 3
   cwt_expanded: "sar_total" # sar_total, sar_cwt
+  dash_ms: "ms"
 ---
 
 # Setup
 
-## Background {height="550px"}
+## Background {height="300px"}
 
 ::: {.card title="Background"}
-This script uses WDFW hatchery coded wire tag (CWT) release and return data to calculate run-specific smolt-adult return (SAR), fit an SAR model, and calculate smolt-adult-survival (SAS) for Pacific salmon species. Tables are generated below that display user-specified parameters for query and analysis, location_code information associated with the query parameters set, release location for data incorporated in the SAR/SAS calculation, and the tag codes for fish included by brood year. The location_code information for associated systems/programs is based on a metadata ruleset constructed by the developers in conjunction with hatchery staff, and new queries will require additions to this ruleset for smooth data processing and model fitting.
-
-CWT-based release and recovery data are pulled from the Pacific States Marine Fisheries Commission's (PSMFC) Regional Marking Information System (RMIS) database. Release data are pulled for the query parameters set by the user (e.g., species, run, hatchery_location_code), categorized by stage-at-release (only smolts retained; method explained below), filtered for years of interest and CWT-tagged groups (i.e., tag_code_or_release_id beginning with "!" are removed), and then the tag codes remaining are used to pulled recovery data. An cwt_released column is created in the release data by combining cwt_1st_mark_count and cwt_2nd_mark_count, and julian day is calculated from first_release_date. Release counts ("cwt_released") are then aggregated by run, brood year, release location, tag code, julian day, and weight-at-release. Tag code groups that do not have one of these data types are removed. The estimated number of recoveries (number_cwt_estimated) is reported by tag_code, so only grouped data are available. Release year and recovery year are used to calculate age-at-recovery, and this age is used to filter the recovery data for adults (e.g., age-3+ in Region 5). Release and return data are then paired and categorized by release size (i.e., length and weight), date, location, and coded-wire-tag codes. Together, these filtered release and recovery data are used to calculate fate-specific SARs. A table is generated below that reports the release_location_code information for the filtered data.
-
-To ensure all data employed in SAR/SAS calculations are smolt-release data, releases are categorized by stage using RMIS data queried by the user and information reported in the literature. Quinn (2018) reports length-at-smolt (mm) by species in Table 15.1, which summarizes data from 218 published and unpublished reports. We use these reported values to inform a release stage designation, where the avg_length and avg_weight fields queried are fit to an exponential model and the model fit is used to predict weight-at-smolt. This weight-at-smolt is then used to classify release stages, currently implemented as "smolt" if they are larger than the threshold size calculated or "fry_parr" if smaller than it. Given the query-specific nature of this analysis, if program- or system-specific data on size-at-smolt were available, those data could be used directly to inform release_stage classifications.
+This script uses WDFW hatchery coded wire tag (CWT) release and return data to calculate run-specific smolt-adult return (SAR), fit an SAR model, and calculate smolt-adult-survival (SAS) for Pacific salmon species. Tables are generated below that display user-specified parameters for query and analysis, location_code information associated with the query parameters set, release location for data incorporated in the SAR/SAS calculation, and the tag codes for fish included by brood year. The location_code information for associated systems/programs is based on a metadata ruleset constructed by the developers in conjunction with hatchery staff, and new queries will require additions to this ruleset for smooth data processing and model fitting. CWT-based release and recovery data are pulled from the Pacific States Marine Fisheries Commission's (PSMFC) Regional Marking Information System (RMIS) database based on the query parameters set by the user (e.g., species, run, hatchery_location_code) and formatted. Release and return data are then paired and categorized by release size (i.e., length and weight), date, location, and coded-wire-tag codes. Together, these filtered release and recovery data are used to calculate fate-specific SARs. 
 :::
 
 ## Pull data & format {height="500px"}
@@ -65,6 +62,7 @@ source(paste0(proj_drive,"functions/functions.R",sep="")) #Source functions for 
 fishery_id         <-read.csv(paste0(proj_drive,"data/fishery.csv",sep=""))
 fishery_id$fishery <-as.character(fishery_id$fishery)
 ruleset            <-read.csv(paste0(proj_drive,"data/hatchery_program_ruleset.csv",sep=""), fileEncoding = "latin1", check.names=F)
+theme_set(theme_minimal())
 
 param_tab <-data.frame(params=c("system","species","run","adult_age","start_yr","end_yr"),
                        value=c(params$system,params$sp,params$run,params$adult_age,params$yr_start,params$yr_end))
@@ -124,29 +122,6 @@ if(params$run=="NA"){
 
 ```
 
-#### Release locations
-
-```{r, message=FALSE, warning=FALSE}
-#| label: tbl-data1
-#| tbl-cap: 
-#|   - "Release location information for pulled RMIS data after filtering for ruleset locations to be used in the following smolt-adult return calculations."
-
-rel_loc_filter <-as.data.frame(table(sar_df_pull$release_location_code))
-names(rel_loc_filter) <-c("loc_code", "Count")
-
-rel_loc_filter %>%
-  left_join(., filter(ruleset, species==params$sp & run==params$run)[,c("loc_code","name")], by="loc_code") %>%
-  # filter(., system==params$system) %>%
-  # filter(., loc_code %in% unique(sar_df$release_location_code)) %>%  
-  # rename("month" = first_release_date_month) %>%
-  # arrange(brood_year, month,avg_weight) %>%
-  # select(-brood_year)%>%
-  kbl(format="html", row.names = NA)%>%
-  kable_classic(position="left", html_font = "Cambria")%>%
-  kable_styling(full_width = F, bootstrap_options = c("condensed")) #%>% pack_rows(index = table(sar_df$brood_year))
-
-```
-
 #### CWT Codes & Tag Rates
 
 ```{r, message=FALSE, warning=FALSE}
@@ -189,82 +164,48 @@ colnames(fpp_g_conversion) <-c("fpp","gpf")
 fpp_g_conversion %>%
   kbl(row.names = NA) %>%
   kable_classic(position="left",full_width = F, html_font = "Cambria") %>%
-  kable_styling(bootstrap_options = c("condensed")) %>%
-  scroll_box(height = "400px")
-
+  kable_styling(bootstrap_options = c("condensed"))
 ```
-
-<!-- #### Release Agency Involvement -->
-
-<!-- ```{r, message=FALSE, warning=FALSE} -->
-<!-- #| label: tbl-data0000 -->
-<!-- #| tbl-cap:  -->
-<!-- #|   - "Release agency (rows) and reporting agency (cols) for releases." -->
-
-<!-- rel_agency %>% -->
-<!--   kbl(row.names = NA) %>% -->
-<!--   kable_classic(position="left",full_width = F, html_font = "Cambria") %>% -->
-<!--   kable_styling(bootstrap_options = c("condensed")) %>% -->
-<!--   scroll_box(height = "400px") -->
-
-<!-- ``` -->
-
-<!-- #### Recovery Agency Involvement -->
-
-<!-- ```{r, message=FALSE, warning=FALSE} -->
-<!-- #| label: tbl-data00000 -->
-<!-- #| tbl-cap:  -->
-<!-- #|   - "Sampling agency (rows) and reporting agency (cols) for recoveries." -->
-
-<!-- rec_agency %>% -->
-<!--   kbl(row.names = NA) %>% -->
-<!--   kable_classic(position="left",full_width = F, html_font = "Cambria") %>% -->
-<!--   kable_styling(bootstrap_options = c("condensed")) %>% -->
-<!--   scroll_box(height = "400px") -->
-
-<!-- ``` -->
 
 ### Length_weight
 
 ```{r, message=FALSE, warning=FALSE}
 #| label: fig-dat
 #| fig-cap: 
-#|   - "Length-weight relationship used to determine weight-at-smolt via reported lenght-at-smolt (Quinn, 2018). The red-dashed vertical line shows the species-specific size used for the weight-at-smolt conversion. Facets are split by run, and outliers are removed before model fitting and prediction."
+#|   - "Length-weight relationship used t.o determine weight-at-smolt via reported lenght-at-smolt (Quinn, 2018). The red-dashed vertical line shows the species-specific size used for the weight-at-smolt conversion. Facets are split by run, and outliers are removed before model fitting and prediction."
 
 ####################################
 ### Length-weight relationship for determining stage
-
-# # set plotting theme
-# theme_set(theme_minimal())
-# 
-# ### length-weight relationship of unfiltered data
-# len_wt <- ggplot(len_wt_df, aes(x=avg_length, y=avg_weight, group=as.factor(first_release_date_month), color=as.factor(first_release_date_month))) + 
-#             # geom_line(aes(x = avg_length, y = prediction*100,group=first_release_date_month), linewidth=1) +  
-#             geom_point(pch=21)+
-#             geom_vline(xintercept=smolt_mm, color="red",linetype="dashed",alpha=0.3)+
-#             # facet_wrap(.~run, ncol=1)+
-#             labs(x="Mean Length (mm)", y="Mean Weight (g)", color="Release Month")
-# ggplotly(len_wt)
-
-ggplot(len_wt_df, aes(x=avg_length, y=avg_weight, group=as.factor(first_release_date_month), color=as.factor(first_release_date_month))) + 
-            # geom_line(aes(x = avg_length, y = prediction*100,group=first_release_date_month), linewidth=1) +  
+len_wt <-len_wt_df |>
+            ggplot(aes(x=avg_length, y=avg_weight, group=as.factor(first_release_date_month), color=as.factor(first_release_date_month))) +
+            # geom_line(aes(x = avg_length, y = prediction*100,group=first_release_date_month), linewidth=1) +
             geom_point(pch=21)+
             geom_vline(xintercept=smolt_mm, color="red",linetype="dashed",alpha=0.3)+
             # facet_wrap(.~run, ncol=1)+
             labs(x="Mean Length (mm)", y="Mean Weight (g)", color="Release Month")
 
+if(params$dash_ms=="dash"){ggplotly(len_wt)}
+if(params$dash_ms=="ms"){len_wt}
 ```
+
+## References {height="200px"}
+
+::: {.card title="References"}
+Independent Scientific Advisory Board (ISAB). 2025. Challenges and opportunities for improved estimation, interpretation, and use of smolt-to-adult return (SAR) and survival (SAS) metrics for salmon and steelhead in the Columbia River Basin. Report ISAB 2025-1. Northwest Power and Conservation Council, Portland, Oregon.
+
+Quinn, T.P. 2018. The behavior and ecology of Pacific salmon and trout. Second Edition. University of Washington Press. ISBN: 9780295743332.
+:::
 
 # Results
 
-## Methods {height="650px"}
+## Methods {height="300x"}
 
 ### Methods_text
 
 ::: {.card title="Smolt-adult-return (SAR)"}
-Smolt-adult-return is calculated for each categorized fate (i.e., hatchery, fishery, and spawning ground) of paired release-recovery data. Below, fate is categorized based on fishery coding, and then fate-specific SARs are reported. These fate-specific SARs are then used below to fit predictive SAR models, and calculate smolt-adult-survival (SAS). Fate is determined by the fishery coding reported for each recovery. Fishery codes range from 10-99, with some additional codes supplied for high seas fishery categories (800-812). Troll (10-19), net & seine (20-29), aboriginal (30-39), sport (40-49), treaty subsitence (56), test (60-69), and high seas (80-89, 800, 802-805, 812) fisheries recoveries are designated as 'fishery' fates. In addition, hatchery (50), fish trap (52), broodstock collections (53), and mixed broodstock collection/hatchery returns (57) recoveries are designated as 'hatchery' fates, and spawning ground (54) recoveries are designated as 'spawngr' fates.
+Smolt-adult-return is calculated for each categorized fate (i.e., hatchery, fishery, and spawning ground) of paired release-recovery data. Fate is determined by the fishery coding reported for each recovery. Fishery codes ranging from 10-99, as well as some additional codes for high seas fishery (800-812) are designated as 'fishery' fates. Hatchery (50), fish trap (52), broodstock collections (53), and mixed broodstock collection/hatchery returns (57) recoveries are designated as 'hatchery' fates, and spawning ground (54) recoveries are designated as 'spawngr' fates.
 
-After fate classification, paired release-recovery data are then used to calculate fate-specific SARs. The recovery_location_codes present in the filtered data and the estimated recoveries (number_cwt_estimated) for each recovery location are reported below. There will likely be strays present, but a 'return to rack' is desired for the hatchery to inform program performance and broodstock collection. Therefore, these stray fish are filtered out here and will be re-incorporated in a 'stray' fate module in later development. Therefore, all hatchery SAR results will be for the list of location_codes categorized as hatchery_location_code in the metadata ruleset from the Setup page. Hatcheries will often vary their rearing treatments to produce fish of different sizes at release or to release fish at different times of the season. Here, we aggregate the filtered hatchery data by the treatment variables size-at-release, release month, release site, and julian day of release. Figures and tables are displayed below to summarize the results.
+All hatchery SAR results are for the list of location_codes categorized as hatchery_location_code in the ruleset (Setup page). We aggregate the filtered hatchery data by the treatment variables size-at-release, release month, release site, and julian day of release. These fate-specific SARs are then used below to fit predictive SAR models and calculate SAS. Figures and tables are displayed below to summarize the results.
 :::
 
 ### Fate_tile_plot
@@ -336,38 +277,6 @@ ggplot(fate_fig,aes(x=as.factor(brood_year),y=as.factor(fate), fill=sar*100))+
   theme(axis.text.x = element_text(angle = 45, hjust = 1)) 
 
 ```
-<!-- #### Recov_Length Freq -->
-
-<!--  ```{r} -->
-<!-- #| label: fig-data666 -->
-<!-- #| fig-cap: -->
-<!-- #|   - "Recovery length frequency." -->
-<!-- # sar_df_lf <-aggregate(recoveries ~ length + jday, data = sar_df, FUN=sum) -->
-<!-- # -->
-<!-- # ggplot(sar_df_lf, aes(x = length, y = recoveries, group=as.factor(jday), fill=as.factor(jday))) + -->
-<!-- #   geom_bar(stat = "identity") + -->
-<!-- #   labs(title = "Length frequency by release day", x = "Length", y = "Count") + -->
-<!-- #   theme_minimal()+ -->
-<!-- #   # facet_grid(jday~.) + -->
-<!-- #   theme(panel.border = element_rect(color = "black", fill = NA, linewidth = 1)) -->
-<!-- ``` -->
-
-<!-- #### Recov_Length~Release_Date -->
-
-<!--  ```{r} -->
-<!--   #| label: fig-data667 -->
-<!--   #| fig-cap: -->
-<!--   #|   - "Recovery length ~ release date" -->
-<!--    -->
-<!--   # sar_df_length <-sar_df[,c("brood_year","jday","length","recoveries")] -->
-<!--   # sar_df_long <- sar_df_length %>% -->
-<!--   #   uncount(weight = round(recoveries)) -->
-<!--   #  -->
-<!--   # ggplot(data=sar_df_long, aes(x=jday,y=length,group=brood_year,color=as.factor(brood_year)))+ -->
-<!--   #   geom_boxplot(orientation = "x")+ -->
-<!--   #   # facet_grid(.~brood_year, scales="free_x") + -->
-<!--   #   theme(panel.border = element_rect(color = "black", fill = NA, size = 1)) -->
-<!--  ``` -->
 
 ## Recoveries_tables_figures {height="1250px"}
 
@@ -602,12 +511,15 @@ print(fresh_sport)
 ```{r, message=FALSE, warning=FALSE}
 #| label: fig-dat4
 #| fig-cap: 
-#|   - "CWT SAR vs. Tag Rate-Expanded SAR by brood year and tag code."
+#|   - "CWT SAR vs. Tag Rate-Expanded SAR by brood year and tag code (color)."
 
 ggplot(sar_df_pull,aes(x=sar_cwt,y=sar_total,group=as.factor(brood_year),fill=as.factor(tag_code)))+
   geom_point(pch=21, size=3)+
   geom_abline(linetype = 2) +
   # facet_grid(brood_year~.)+
+  xlim(0, max(sar_df_pull$sar_cwt)) +
+  ylim(0, max(sar_df_pull$sar_total)) +
+  theme(legend.position = "none") +
   theme(panel.border = element_rect(color = "black", fill = NA, size = 1))
 
 ```
@@ -747,9 +659,9 @@ sar_df_fates[,c("species","brood_year","release_location_code","recovery_locatio
 ### Description
 
 ::: {.card title="SAR Model Fit"}
-SAR time series are then fit to generalized additive models to summarize trends and identify any potentially significant release treatments. Here, we fit generalized additive models assuming a quasi-binomial family and a logit link function to the time series of two components of the smolt-adult-return data: total tags released & total tags lost. Models employed fate, brood year, and weight-at-release as main effects, as well as a two-way interactions between julian day and brood year. After model fitting, figures are generated to show the results the model fit, diagnostics, and marginal effects.
+SAR time series are then fit to generalized additive models to summarize trends and identify any potentially significant release treatments. Here, we fit generalized additive models assuming a quasi-binomial family and a logit link function to the time series of two components of the smolt-adult-return data: total tags released & total tags lost. After model fitting, figures are generated to show the results the model fit, diagnostics, and marginal effects. 
 
-Smolt-adult survival (SAS) represents the survival of a release group when considering all of their possible fates. The performance of a program will depend on how well the intended fate of those fish matches up with the observed proportion-at-fate. Here, we take release and return data from above and use these data collectively to calculate SAS as the number of fish that were recovered divided by the number released. Further work is needed to incorporate strays into this calculation.
+Smolt-adult survival (SAS) represents the survival of a release group when considering all of their possible fates. The performance of a program will depend on how well the intended fate of those fish matches up with the observed proportion-at-fate. Here, we take release and return data from above and use these data collectively to calculate SAS as the number of fish that were recovered divided by the number released. 
 :::
 
 ### Fit
@@ -768,38 +680,51 @@ sar_df_fit <-sar_df_fates %>% select(-sar) %>%
 sar_df_fit$sar <-sar_df_fit$recoveries/sar_df_fit$releases
 sar_df_fit$tags_lost <-sar_df_fit$releases - sar_df_fit$recoveries
 sar_df_fit$fate <-as.factor(sar_df_fit$fate)
-# sar_df_fit$run <-as.factor(sar_df_fit$run)
 
 write.csv(sar_df_fit, paste0(proj_drive,"/data/sar_df_fit_",params$system,"_",params$sp,"_",params$run,".csv"))
 
 k_by <-length(unique(sar_df_fates$brood_year))
 k_jday <-length(unique(sar_df_fates$jday))
 k_wt <-length(unique(sar_df_fates$avg_weight))
-# k_run <-length(unique(sar_df_fates$run))
 k_fate <-length(unique(sar_df_fates$fate))
 k_month <-length(unique(sar_df_fates$first_release_date_month))
-# k_length <-length(unique(sar_df_fates$length))
 
 
 # (Default) m = 2 penalizes the second derivative (squared curvature), leading to a "visually smooth" fit
 # m = 1 penalizes the first derivative (slope), which can result in a more "piecewise" appearance
+# fate
+# + avg_weight
+# + first_release_date_month
+# + s(brood_year, bs="ps", m=1, k=k_by)
+# + s(brood_year, bs="ps", m=1, k=k_by, by=avg_weight)
+# + s(brood_year, bs="ps", m=1, k=k_by, by=first_release_date_month)
+# + s(jday, bs="cc", m=2, k=k_jday)
+# + s(jday, bs="cc", m=2, k=k_jday, by=brood_year)
+# + s(avg_weight, bs="ts", m=2, k=k_wt)
+# + s(avg_weight, bs="ts", m=2, k=k_wt, by=first_release_date_month)
+# + s(first_release_date_month, bs="ts", m=2, k=k_month, by=avg_weight),
+# + s(first_release_date_month, bs="ts", m=2, k=k_month)
+# + s(first_release_date_month, bs="ts", m=2, k=k_month, by=brood_year),
+# + te(jday, brood_year, bs = c("cc", "ps")),
+# + te(first_release_date_month, brood_year, bs = c("ts", "ps")),
+
+# r5_lewis SPCK
+# mod <-mgcv::gam(cbind(round(recoveries), round(tags_lost)) ~ 
+#               fate
+#               + s(avg_weight, bs="ts", m=2, k=k_wt, by=first_release_date_month)
+#               + te(first_release_date_month, brood_year, bs = c("ts", "ps")),
+#               family=quasibinomial(link="logit"), 
+#               data=sar_df_fit, 
+#               method="REML",
+#               na.action = "na.fail",
+#               select=T)
+
+# r5_lewis alt
 mod <-mgcv::gam(cbind(round(recoveries), round(tags_lost)) ~ 
               fate
-              + brood_year
-              # + length
-              # + avg_weight
-              # + first_release_date_month
               # + s(brood_year, bs="ps", m=1, k=k_by)
-              # + s(brood_year, bs="ps", m=1, k=k_by, by=avg_weight)
-              # + s(brood_year, bs="ps", m=1, k=k_by, by=first_release_date_month)
-              # + s(fate, bs="ts", m=2, k=k_fate)
-              # + s(length, bs="ts", m=2, k=k_length)
-              + s(jday, bs="cc", m=2, k=k_jday)
-              # + s(jday, bs="cc", m=2, k=k_jday, by=fate),
-              + s(avg_weight, bs="ts", m=2, k=k_wt),
-              # + s(avg_weight, bs="ts", m=2, k=k_wt, by=brood_year)
-              # + s(first_release_date_month, bs="ts", m=2, k=k_month)
-              # + te(jday, brood_year, bs = c("cc", "ps")),
+              + s(avg_weight, bs="ts", m=2, k=k_wt)
+              + te(jday, brood_year, bs = c("cc", "ps")),
               family=quasibinomial(link="logit"), 
               data=sar_df_fit, 
               method="REML",
@@ -809,18 +734,6 @@ mod <-mgcv::gam(cbind(round(recoveries), round(tags_lost)) ~
 flextable::as_flextable(mod)
 # print(mod)
 # print(gam.check(mod))
-
-
-# Make predictions without including "tag_code"
-preds <-predict(mod, newdata = sar_df_fit, type = "response", se.fit = T) |>
-        as_tibble() |>
-        rename(prediction = fit, pred_se = se.fit) |>
-        mutate(lci = qnorm(0.025, prediction, pred_se),
-               uci = qnorm(0.975, prediction, pred_se))#,
-               # across(lci, ~ case_when(. < 0 ~ 0, .default = .)))
-
-# add predictions
-sar_pred <-sar_df_fit |> bind_cols(preds)
 
 ```
 
@@ -835,14 +748,26 @@ sar_pred <-sar_df_fit |> bind_cols(preds)
 #| fig-cap: 
 #|   - "Predicted smolt-adult return generated from the model fit across fate, brood years, mean weight release groups, and release month."
 
+# Make predictions without including "tag_code"
+preds <-predict(mod, newdata = sar_df_fit, type = "response", se.fit = T) |>
+        as_tibble() |>
+        rename(prediction = fit, pred_se = se.fit) |>
+        mutate(lci = qnorm(0.025, prediction, pred_se),
+               uci = qnorm(0.975, prediction, pred_se))#,
+               # across(lci, ~ case_when(. < 0 ~ 0, .default = .)))
+
+# add predictions
+sar_pred <-sar_df_fit |> bind_cols(preds)
+
+
 #create some plots
 ggplot(sar_pred, aes(x=brood_year, y=sar*100, group=avg_weight, color=as.factor(avg_weight))) +
   geom_line(aes(x = brood_year, y = prediction*100, group=avg_weight), linewidth=1) +
   geom_ribbon(aes(ymin = lci*100, ymax = uci*100, group=avg_weight, color=as.factor(avg_weight)), alpha = 0.1) +
   geom_point(aes(group=avg_weight)) +
-  facet_grid(fate~.)+
+  facet_grid(fate~first_release_date_month)+
   labs(x = "Brood Year", y = "Predicted SAR (%)", color="Weight") +
-  scale_x_continuous(breaks=seq(min(sar_pred$brood_year), max(sar_pred$brood_year), 1))+
+  scale_x_continuous(breaks=seq(min(sar_pred$brood_year), max(sar_pred$brood_year), 3))+
   # scale_y_log10(breaks = scales::breaks_pretty()) +
   # scale_y_continuous(trans = "log",
   #                    breaks = scales::breaks_pretty()) +
@@ -852,12 +777,28 @@ ggplot(sar_pred, aes(x=brood_year, y=sar*100, group=avg_weight, color=as.factor(
 
 
 # ggplot(sar_pred, aes(x=brood_year, y=sar*100, group=first_release_date_month, color=as.factor(first_release_date_month))) +
-#   geom_line(aes(x = brood_year, y = prediction*100, group=first_release_date_month), linewidth=1) +  
-#   geom_ribbon(aes(ymin = lci*100, ymax = uci*100, group=first_release_date_month, color=as.factor(first_release_date_month)), alpha = 0.1) +
-#   geom_point(aes(group=first_release_date_month)) + 
+#   geom_line(aes(x = brood_year, y = prediction*100, group=first_release_date_month), linewidth=1) +
+#   geom_ribbon(aes(ymin = lci*100, ymax = uci*100, group=first_release_date_month color=as.factor(first_release_date_month)), alpha = 0.1) +
+#   geom_point(aes(group=first_release_date_month)) +
 #   facet_grid(.~fate)+
 #   labs(x = "Brood Year", y = "Predicted SAR (%)", color="Month") +
 #   scale_x_continuous(breaks=seq(min(sar_pred$brood_year), max(sar_pred$brood_year), 2))+
+#   # scale_y_log10(breaks = scales::breaks_pretty()) +
+#   # scale_y_continuous(trans = "log",
+#   #                    breaks = scales::breaks_pretty()) +
+#   theme(legend.position = "right")+
+#   theme(panel.grid.minor = element_blank()) +
+#   theme(axis.text.x = element_text(angle = 45, hjust = 1)) # Angle x-axis labels for readability
+
+
+# ggplot(sar_pred, aes(x=jday, y=sar*100, group=brood_year, color=as.numeric(brood_year))) +
+#   # geom_line(aes(x = jday, y = prediction*100, group=brood_year), linewidth=1) +
+#   # geom_ribbon(aes(ymin = lci*100, ymax = uci*100, group=brood_year, color=as.factor(brood_year)), alpha = 0.1) +
+#   # geom_point(aes(group=brood_year)) +
+#   geom_col(aes(group=brood_year)) +
+#   facet_grid(.~fate)+
+#   labs(x = "Julian Day", y = "Predicted SAR (%)", color="Brood Year") +
+#   scale_x_continuous(breaks=seq(min(sar_pred$jday), max(sar_pred$jday), 30))+
 #   # scale_y_log10(breaks = scales::breaks_pretty()) +
 #   # scale_y_continuous(trans = "log",
 #   #                    breaks = scales::breaks_pretty()) +
@@ -883,7 +824,9 @@ obs_pred<-sar_pred |>
   # scale_y_log10(breaks = scales::breaks_pretty()) +
   labs(x = "Raw-calculated SAR (%)", y = "Model-predicted SAR (%)")
 
-ggplotly(obs_pred)
+if(params$dash_ms=="dash"){ggplotly(obs_pred)}
+if(params$dash_ms=="ms"){obs_pred}
+
 ```
 
 #### Marginal Effects
@@ -893,7 +836,8 @@ ggplotly(obs_pred)
 #| fig-cap: 
 #|   - "Marginal effects from the model fit showing how combined changes in mean weight at release and release timing (jday) affect smolt-adult-return across fates."
 
-margfx     <-ggpredict(mod, terms = c("jday", "avg_weight","fate"))
+# margfx     <-ggpredict(mod, terms = c("brood_year","first_release_date_month","fate"))
+margfx     <-ggpredict(mod, terms = c("jday","avg_weight","fate"))
 plot(margfx, facet = TRUE) + labs(x = "jday", y = "SAR", title = "Predicted probabilities of SAR")
 
 # margfx     <-ggpredict(mod, terms = c("brood_year", "fate"))
@@ -923,6 +867,7 @@ prop_at_fate$sar <-prop_at_fate$recoveries/prop_at_fate$releases
 ggplot(prop_at_fate, aes(x = brood_year, y = sar, fill = fate)) +
   geom_col(colour = "black", position = "fill") +
   scale_y_continuous(labels = scales::percent) +
+  scale_x_continuous(breaks=c(seq(min(prop_at_fate$brood_year),max(prop_at_fate$brood_year),1)))+
   scale_fill_brewer(palette = "Pastel1")
 
 ```

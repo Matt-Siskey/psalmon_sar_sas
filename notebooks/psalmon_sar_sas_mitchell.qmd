@@ -1,0 +1,680 @@
+---
+title: "SARS Calculator"
+author: "Kris Warner & Matt Siskey"
+params:
+  yr_trim: true
+  yr_start: 2013
+  yr_end: 2021
+  adult_age: 3
+  cwt_expanded: "sar_total" # sar_total, sar_cwt
+  dash_ms: "dash"
+  mitchell: true
+---
+
+# Setup
+
+## Background {height="300px"}
+
+::: {.card title="Background"}
+This script uses WDFW hatchery coded wire tag (CWT) release and return data to calculate run-specific smolt-adult return (SAR), fit an SAR model, and calculate smolt-adult-survival (SAS) for Pacific salmon species. Tables are generated below that display user-specified parameters for query and analysis, location_code information associated with the query parameters set, release location for data incorporated in the SAR/SAS calculation, and the tag codes for fish included by brood year. The location_code information for associated systems/programs is based on a metadata ruleset constructed by the developers in conjunction with hatchery staff, and new queries will require additions to this ruleset for smooth data processing and model fitting. CWT-based release and recovery data are pulled from the Pacific States Marine Fisheries Commission's (PSMFC) Regional Marking Information System (RMIS) database based on the query parameters set by the user (e.g., species, run, hatchery_location_code) and formatted. Release and return data are then paired and categorized by release size (i.e., length and weight), date, location, and coded-wire-tag codes. Together, these filtered release and recovery data are used to calculate fate-specific SARs. 
+:::
+
+## Pull data & format {height="500px"}
+
+### Settings_Filter {.tabset}
+
+#### Query Parameters
+
+```{r}
+#| label: tbl-data
+#| tbl-cap: 
+#|   - "Parameter values set in the YAML header defining which data are being pulled from RMIS for calculation of SAR and SAS."
+
+##############################
+### Clear workspace & load libraries
+# rm(list=ls())
+
+### RMIS coding
+# Chinook=1; Coho=2; Steelhead=3; sockeye=4; chum=5; pink=6
+# spring == 1; summer == 2; fall == 3; winter == 4
+# coho runs: early coho = 3; late coho = 7
+# First-time rmisr install
+# options(download.file.method = "wininet")
+# devtools::install_github("MattCallahan-NOAA/rmisr", force=TRUE)
+
+# Load packages, several aren't used in this workflow
+pacman::p_load(rmisr, httr, magrittr, dplyr, purrr, stringr, tidyverse, knitr, kableExtra, ggplot2, plotly,
+               RColorBrewer, jsonlite, janitor, keyring, mgcv, here, lubridate, tidygam, ggeffects, readr)
+
+# Supply API key through keyring to access RMIS server & maintain credential security
+token <- key_get("rmis_api")
+
+##############################
+### Set up drives & controls
+my_drive    <-paste0("C:/Users/sism1477/OneDrive - Washington State Executive Branch Agencies/")
+share_drive <-paste0(my_drive,"DFW-Team FP Westside Hatchery MandE - R/")
+proj_drive  <-paste0(share_drive,"psalmon_sar_sas/")
+`%nin%`     <-negate(`%in%`) # create an exclude operator
+source(paste0(proj_drive,"functions/functions.R",sep="")) #Source functions for use below
+
+fishery_id         <-read.csv(paste0(proj_drive,"data/fishery.csv",sep=""))
+fishery_id$fishery <-as.character(fishery_id$fishery)
+ruleset            <-read.csv(paste0(proj_drive,"data/hatchery_program_ruleset.csv",sep=""), fileEncoding = "latin1", check.names=F)
+theme_set(theme_minimal())
+
+param_tab <-data.frame(params=c("system","species","run","adult_age","start_yr","end_yr"),
+                       value=c(params$system,params$sp,params$run,params$adult_age,params$yr_start,params$yr_end))
+
+param_tab %>%
+  kbl(format="html", row.names = NA)%>%
+  kable_classic(position="left", html_font = "Cambria")%>%
+  kable_styling(full_width = F, bootstrap_options = c("condensed")) #%>% pack_rows(index = table(sar_df$brood_year))
+
+
+##### Pull data from RMIS & format for use below
+hatcheries <-unique(filter(ruleset, mitchell == params$mitchell & loc_col == "hatchery_location_code")$loc_code)
+
+pull_RMIS_dfs <-list()
+pull_RMIS_dfs <-pull_RMIS_mitchell()
+sar_df_pull   <-pull_RMIS_dfs$sar_df_pull
+loc_all       <-pull_RMIS_dfs$loc_all
+tag_rate_df   <-pull_RMIS_dfs$tag_rate_df
+  
+```
+
+#### Location code ruleset
+
+```{r}
+#| label: tbl-data0
+#| tbl-cap: 
+#|   - "Hatchery, stock, and release location information for the query parameters set by the user."
+
+ruleset %>%
+  filter(., mitchell==TRUE) %>%
+  # filter(., system==params$system) %>%
+  # filter(., species==params$sp) %>%
+  # filter(., run==params$run) %>%
+  # rename("month" = first_release_date_month) %>%
+  # arrange(brood_year, month,avg_weight) %>%
+  # select(-brood_year)%>%
+  kbl(format="html", row.names = NA)%>%
+  kable_classic(position="left", html_font = "Cambria")%>%
+  kable_styling(full_width = F, bootstrap_options = c("condensed")) #%>% pack_rows(index = table(sar_df$brood_year))
+
+```
+
+#### CWT Codes & Tag Rates
+
+```{r, message=FALSE, warning=FALSE}
+#| label: tbl-data00
+#| tbl-cap:
+#|   - "Tag codes and calcualted tagging rates for released fish by brood year that are included in the following analysis."
+
+# tag_codes <-sar_df %>% distinct(brood_year, tag_code)
+# 
+# tag_codes %>%
+#   arrange(brood_year) %>%
+#   select(-c(brood_year)) %>%
+#   kbl(row.names = NA) %>%
+#   kable_classic(position="left",full_width = F, html_font = "Cambria") %>%
+#   kable_styling(bootstrap_options = c("condensed")) %>%
+#   scroll_box(height = "400px") %>%
+#   pack_rows(index = table(tag_codes$brood_year))
+
+tag_rate_df %>%
+  rename(month = first_release_date_month) %>%
+  arrange(brood_year,month) %>%
+  kbl(row.names = NA) %>%
+  kable_classic(position="left",full_width = F, html_font = "Cambria") %>%
+  kable_styling(bootstrap_options = c("condensed")) %>%
+  scroll_box(height = "400px")
+
+```
+
+#### FPP Conversion
+
+```{r, message=FALSE, warning=FALSE}
+#| label: tbl-data000
+#| tbl-cap: 
+#|   - "Conversion table for fish-per-pound to grams-per-fish."
+
+fpp_g_conversion <-data.frame(fpp = c(1,5,10,20,30,40,50,100),
+                              gpf = c(454,90,45,23,15,11,9,5))
+colnames(fpp_g_conversion) <-c("fpp","gpf")
+
+fpp_g_conversion %>%
+  kbl(row.names = NA) %>%
+  kable_classic(position="left",full_width = F, html_font = "Cambria") %>%
+  kable_styling(bootstrap_options = c("condensed"))
+```
+
+### Length_weight
+
+```{r, message=FALSE, warning=FALSE}
+#| label: fig-dat
+#| fig-cap: 
+#|   - "Length-weight relationship used t.o determine weight-at-smolt via reported lenght-at-smolt (Quinn, 2018). The red-dashed vertical line shows the species-specific size used for the weight-at-smolt conversion. Facets are split by run, and outliers are removed before model fitting and prediction."
+
+####################################
+### Length-weight relationship for determining stage
+# len_wt <-len_wt_df |>
+#             ggplot(aes(x=avg_length, y=avg_weight, group=as.factor(first_release_date_month), color=as.factor(first_release_date_month))) +
+#             # geom_line(aes(x = avg_length, y = prediction*100,group=first_release_date_month), linewidth=1) +
+#             geom_point(pch=21)+
+#             geom_vline(xintercept=smolt_mm, color="red",linetype="dashed",alpha=0.3)+
+#             # facet_wrap(.~run, ncol=1)+
+#             labs(x="Mean Length (mm)", y="Mean Weight (g)", color="Release Month")
+# 
+# if(params$dash_ms=="dash"){ggplotly(len_wt)}
+# if(params$dash_ms=="ms"){len_wt}
+```
+
+## References {height="200px"}
+
+::: {.card title="References"}
+Independent Scientific Advisory Board (ISAB). 2025. Challenges and opportunities for improved estimation, interpretation, and use of smolt-to-adult return (SAR) and survival (SAS) metrics for salmon and steelhead in the Columbia River Basin. Report ISAB 2025-1. Northwest Power and Conservation Council, Portland, Oregon.
+
+Quinn, T.P. 2018. The behavior and ecology of Pacific salmon and trout. Second Edition. University of Washington Press. ISBN: 9780295743332.
+:::
+
+# Results
+
+## Methods {height="300x"}
+
+### Methods_text
+
+::: {.card title="Smolt-adult-return (SAR)"}
+Smolt-adult-return is calculated for each categorized fate (i.e., hatchery, fishery, and spawning ground) of paired release-recovery data. Fate is determined by the fishery coding reported for each recovery. Fishery codes ranging from 10-99, as well as some additional codes for high seas fishery (800-812) are designated as 'fishery' fates. Hatchery (50), fish trap (52), broodstock collections (53), and mixed broodstock collection/hatchery returns (57) recoveries are designated as 'hatchery' fates, and spawning ground (54) recoveries are designated as 'spawngr' fates.
+
+All hatchery SAR results are for the list of location_codes categorized as hatchery_location_code in the ruleset (Setup page). We aggregate the filtered hatchery data by the treatment variables size-at-release, release month, release site, and julian day of release. These fate-specific SARs are then used below to fit predictive SAR models and calculate SAS. Figures and tables are displayed below to summarize the results.
+:::
+
+### Fate_tile_plot
+
+```{r, message=FALSE, warning=FALSE}
+#| label: fig-dat0
+#| fig-cap: 
+#|   - "Smolt-adult return calculated collectively across brood year released and recovery fate."
+
+##### Set sar_cwt (cwt-specific sar) or sar_total (tag rate-expanded sar)
+if(params$cwt_expanded=="sar_cwt"){
+  sar_df <-sar_df_pull %>%
+    select(-c(number_cwt_expanded, total_released, sar_total)) %>%
+    rename(recoveries = number_cwt_estimated, releases = cwt_released, sar = sar_cwt)
+}
+
+if(params$cwt_expanded=="sar_total"){
+  sar_df <-sar_df_pull %>%
+    select(-c(number_cwt_estimated, cwt_released, sar_cwt)) %>%
+    rename(recoveries = number_cwt_expanded, releases = total_released, sar = sar_total)
+}
+
+
+##### Distinguish fates (sar)
+### sar by fate category (composed from 'fishery' codes in RMIS, but not all fisheries)
+troll        <-seq(10,19,1) 
+net_seine    <-seq(20,29,1) 
+aboriginal   <-seq(30,39,1) 
+sport        <-seq(40,49,1) 
+esc          <-seq(50,59,1) 
+test_fishery <-seq(60,69,1) 
+juv_sampling <-seq(70,79,1) # disregarded
+high_sea     <-c(seq(80,89,1),800,802,803,804,805,812)
+misc         <-seq(90,99,1) # disregarded
+
+fate_fishery  <-c(troll, net_seine, aboriginal, sport, 56, test_fishery, high_sea, misc)
+fate_hatchery <-c(50,52,53,57)
+fate_spawngr  <-54
+
+sar_df_fates <-left_join(sar_df, fishery_id, by = "fishery") %>%
+               select(-c(sar)) %>%
+               aggregate(cbind(releases, recoveries) ~ species + brood_year + release_location_code + hatchery_location_code + 
+                                                                       first_release_date_month + jday + avg_weight + 
+                                                                       recovery_location_code + gear + fishery + fishery_name + fishery_short_name + 
+                                                                       tag_code, 
+                         data=., FUN=sum) %>%
+               mutate(.,fate = case_when(fishery %in% fate_fishery ~ "fishery",
+                                         fishery %in% fate_hatchery ~ "hatchery",
+                                         fishery %in% fate_spawngr ~ "spawngr"))
+
+sar_df_fates$sar <-sar_df_fates$recoveries/sar_df_fates$releases
+
+
+### top-level fate returns
+# aggregated fate tiles
+fate_fig <-sar_df_fates %>% 
+  select(-c(sar)) %>%
+  aggregate(cbind(recoveries) ~ species + brood_year + fate + tag_code + releases, data=., FUN=sum) %>%
+  aggregate(cbind(recoveries, releases) ~ species + brood_year + fate, data=., FUN=sum) %>%
+  complete(., species, brood_year, fate, fill = list(recoveries = 0, releases = 0))
+
+fate_fig$sar <-(fate_fig$recoveries/fate_fig$releases)
+fate_fig[which(fate_fig$sar=="NaN"),"sar"] <-0
+
+ggplot(fate_fig,aes(x=as.factor(brood_year),y=as.factor(fate), fill=sar*100))+
+  geom_tile(linewidth=0.5)+
+  scale_fill_gradient(low = "white", high = "black")+
+  labs(x = "Brood Year", y = "Fate", fill = "SAR (%)")+
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) 
+
+```
+
+## Recoveries_tables_figures {height="1250px"}
+
+### Tables {.tabset}
+
+#### Hatchery Rec
+
+```{r, message=FALSE, warning=FALSE}
+#| label: tbl-data2
+#| tbl-cap: 
+#|   - "Recovery locations associated with a 'hatchery' fate in the filtered data, and the number of estimated recoveries reported for each recovery location."
+
+hatch_recover      <-unique(filter(sar_df_fates, fate=="hatchery")$recovery_location_code)
+hatch_recover_name <-list()
+
+for(i in 1:length(hatch_recover)){
+  hatch_recover_name[[i]] <-filter(loc_all, location_code == hatch_recover[i])[1,c("location_code","name","latitude","longitude","psc_region")]
+  }
+
+hatch_recover_sum <-aggregate(recoveries~recovery_location_code + brood_year, data=filter(sar_df_fates, fate=="hatchery"),FUN=sum)
+hatch_recover_df  <-hatch_recover_name %>% map_df(., ~as.data.frame(.)) %>%
+                                           rename("recovery_location_code" = location_code) %>%
+                                           left_join(., hatch_recover_sum, by="recovery_location_code") %>%
+                                           arrange(desc(recoveries))
+
+hatch_recover_df %>%
+  # filter(., location_code %in% hatch_recover) %>%
+  # rename("month" = first_release_date_month) %>%
+  arrange(.,brood_year, recovery_location_code) %>%
+  select(-brood_year)%>%
+  kbl(format="html", row.names = NA)%>%
+  kable_classic(position="left", html_font = "Cambria")%>%
+  kable_styling(full_width = F, bootstrap_options = c("condensed")) %>% 
+  pack_rows(index = table(hatch_recover_df$brood_year))
+
+```
+
+#### Spawngr Rec
+
+```{r, message=FALSE, warning=FALSE}
+#| label: tbl-data4
+#| tbl-cap: 
+#|   - "Recovery locations associated with a 'spawngr' fate in the filtered data, and the number of estimated recoveries reported for each recovery location."
+
+spawngr_recover <-unique(filter(sar_df_fates, fate=="spawngr")$recovery_location_code)
+spawngr_recover_name <-list()
+
+for(i in 1:length(spawngr_recover)){
+  spawngr_recover_name[[i]] <-filter(loc_all, location_code == spawngr_recover[i])[1,c("location_code","name","latitude","longitude","psc_region")]
+}
+
+spawngr_recover_sum <-aggregate(recoveries~recovery_location_code + brood_year, data=filter(sar_df_fates, fate=="spawngr"),FUN=sum)
+spawngr_recover_df <-spawngr_recover_name %>% map_df(., ~as.data.frame(.)) %>%
+                                          rename("recovery_location_code" = location_code) %>%
+                                          left_join(., spawngr_recover_sum, by="recovery_location_code") %>%
+                                          arrange(desc(recoveries))
+
+### Table showing release and return locations after data filtering
+spawngr_recover_df %>%
+  arrange(brood_year, recovery_location_code) %>%
+  select(-brood_year) %>%
+  kbl(format="html", row.names = NA)%>%
+  kable_classic(position="left", html_font = "Cambria")%>%
+  kable_styling(full_width = F, bootstrap_options = c("condensed")) %>%
+  pack_rows(index = table(spawngr_recover_df$brood_year))
+
+```
+
+#### Fishery Rec
+
+```{r, message=FALSE, warning=FALSE}
+#| label: tbl-data6
+#| tbl-cap: 
+#|   - "Recovery locations associated with a 'fishery' fate in the filtered data, and the number of estimated recoveries reported for each recovery location."
+
+fishery_recover <-unique(filter(sar_df_fates, fate=="fishery")$recovery_location_code)
+fishery_recover_name <-list()
+
+for(i in 1:length(fishery_recover)){
+  fishery_recover_name[[i]] <-filter(loc_all, location_code == fishery_recover[i])[1,c("location_code","name","latitude","longitude","psc_region","psc_basin")]
+}
+
+fishery_recover_sum <-aggregate(recoveries~recovery_location_code+fishery+fishery_short_name + brood_year, data=filter(sar_df_fates, fate=="fishery"),FUN=sum)
+fishery_recover_df <-fishery_recover_name %>% map_df(., ~as.data.frame(.)) %>%
+                                          rename("recovery_location_code" = location_code) %>%
+                                          left_join(., fishery_recover_sum, by="recovery_location_code") %>%
+                                          arrange(desc(recoveries))
+
+fishery_recover_df$water_type = substr(fishery_recover_df$recovery_location_code, 2, 2)
+fishery_recover_df$state <-str_extract(fishery_recover_df$recovery_location_code, "^.")
+
+fishery_recover_df <-fishery_recover_df %>%
+  mutate(state_name = case_when(
+    state == "1" ~ "AK",
+    state == "2" ~ "CAN",
+    state == "3" ~ "WA",
+    state == "4" ~ "ID",
+    state == "5" ~ "OR",
+    state == "6" ~ "CA",
+    state == "7" ~ "Ocean"
+  )
+)
+
+fishery_recover_df$stem_trib <-substr(fishery_recover_df$name,1,5)
+# if(substr(params$system,1,2)=="r5"){
+#   fishery_recover_df[which(fishery_recover_df$stem_trib!="COL R"),"stem_trib"] <-fishery_recover_df[which(fishery_recover_df$stem_trib!="COL R"),"name"]
+# }
+
+commercial <-c(10,11,16,20,23,25,test_fishery,high_sea,misc)
+treaty <-c(15,17,21,22,23,24,39,55,56)
+
+
+fishery_recover_df <-fishery_recover_df %>%
+  mutate(fishery_type = case_when(
+    fishery %in% sport ~ "Sport",
+    fishery %in% commercial ~ "Commercial",
+    fishery %in% treaty ~ "Treaty",
+    fishery %nin% c(sport, commercial, treaty) ~ "Other"
+  )
+)
+
+### Table showing release and return locations after data filtering
+fishery_recover_df %>%
+  arrange(brood_year,recovery_location_code) %>%
+  select(-c(brood_year,latitude,longitude,stem_trib,fishery,state,psc_region)) %>%
+  kbl(format="html", row.names = NA)%>%
+  scroll_box(height = "400px") %>%
+  kable_classic(position="left", html_font = "Cambria")%>%
+  kable_styling(full_width = F, bootstrap_options = c("condensed")) %>%
+  pack_rows(index = table(fishery_recover_df$brood_year))
+
+```
+
+### Figures {.tabset}
+
+#### Hatchery_Spawngr Rec
+
+```{r, message=FALSE, warning=FALSE}
+#| label: fig-dat1
+#| fig-cap: 
+#|   - "CWT recoveries collected in hatchery operations (rack + weirs) by brood year expanded by tag-rate."
+#|   - "CWT recoveries collected on spawning grounds by brood year expanded by tag-rate."
+
+hatch_rec <-ggplot(data=hatch_recover_df, aes(x=brood_year, y=log(recoveries), group=name, fill=name, color=name))+
+  # geom_point(pch=21)+
+  # geom_line()
+  geom_area()
+  # facet_wrap(name~., scales="free_y", ncol=2)
+  # facet_grid(name~., scales="free_y")
+
+spawn_rec <-ggplot(data=spawngr_recover_df, aes(x=brood_year, y=log(recoveries), group=name, fill=name, color=name))+
+  # geom_point(pch=21)+
+  # geom_line()
+  geom_area()
+  # facet_grid(name~., scales="free_y")
+  # facet_wrap(name~., scales="free_y",ncol=2)
+
+print(hatch_rec)
+print(spawn_rec)
+```
+
+#### Fresh_fishery Rec
+
+```{r, message=FALSE, warning=FALSE}
+#| label: fig-dat2
+#| fig-cap: 
+#|   - "CWT recoveries collected in Columbia River gillnet fisheries by brood year expanded by tag-rate."
+#|   - "CWT recoveries collected in Columbia River sport fisheries by brood year expanded by tag-rate."
+
+fresh_fishery <-ggplot(data=filter(fishery_recover_df, water_type=="F"), aes(x=brood_year, y=log(recoveries), group=fishery_short_name, fill=fishery_short_name, color=fishery_short_name))+
+                  # geom_point()+
+                  # geom_line()+
+                  geom_area()+
+                  # facet_grid(.~fishery_short_name)+
+                  # facet_wrap(fishery_short_name~., scales="free_y", ncol=3)+
+                  scale_x_continuous(breaks=seq(min(fishery_recover_df$brood_year), 2024, 2))+
+                  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+cr_gill <-ggplot(data=filter(fishery_recover_df, fishery_short_name=="Columbia River Gillnet"), aes(x=brood_year, y=recoveries))+
+            # geom_point()+
+            # geom_line()+
+            geom_area()+
+            facet_wrap(name~., scales="free_y", ncol=3)+
+            scale_x_continuous(breaks=seq(min(fishery_recover_df$brood_year), 2024, 2))+
+            theme(axis.text.x = element_text(angle = 45, hjust = 1)) 
+
+cr_sport <-ggplot(data=filter(fishery_recover_df, fishery_short_name=="Columbia River Sport"), aes(x=brood_year, y=recoveries))+
+            # geom_point()+
+            # geom_line()+
+            geom_area()+
+            facet_wrap(name~., scales="free_y", ncol=3)+
+            scale_x_continuous(breaks=seq(min(fishery_recover_df$brood_year), 2024, 2))+
+            theme(axis.text.x = element_text(angle = 45, hjust = 1)) 
+
+print(fresh_fishery)
+# print(cr_gill)
+# print(cr_sport)
+
+```
+#### Est_Fresh Sport Rec
+
+```{r, message=FALSE, warning=FALSE}
+#| label: fig-dat3
+#| fig-cap: 
+#|   - "CWT recoveries collected in estuary sport fisheries by brood year expanded by tag-rate."
+#|   - "CWT recoveries collected in freshwater sport fisheries by brood year expanded by tag-rate."
+
+est_sport <-ggplot(data=filter(fishery_recover_df, fishery_short_name=="Estuary Sport"), aes(x=brood_year, y=log(recoveries), group=psc_basin, fill=psc_basin, color=psc_basin))+
+              # geom_point()+
+              # geom_line()+
+              geom_area()+
+              # facet_wrap(name~., scales="free_y", ncol=3)+
+              scale_x_continuous(breaks=seq(min(fishery_recover_df$brood_year), 2024, 2))+
+              theme(axis.text.x = element_text(angle = 45, hjust = 1)) 
+
+fresh_sport <-ggplot(data=filter(fishery_recover_df, fishery_short_name=="Freshwater Sport"), aes(x=brood_year, y=log(recoveries), group=name, fill=name, color=name))+
+                # geom_point()+
+                # geom_line()+
+                geom_area()+
+                # facet_wrap(name~., scales="free_y", ncol=3)+
+                scale_x_continuous(breaks=seq(min(fishery_recover_df$brood_year), 2024, 2))+
+                theme(axis.text.x = element_text(angle = 45, hjust = 1)) 
+
+print(est_sport)
+print(fresh_sport)
+
+```
+
+
+#### TagRate_Expansion
+
+```{r, message=FALSE, warning=FALSE}
+#| label: fig-dat4
+#| fig-cap: 
+#|   - "CWT SAR vs. Tag Rate-Expanded SAR by brood year and tag code (color)."
+
+ggplot(sar_df_pull,aes(x=sar_cwt,y=sar_total,group=as.factor(brood_year),fill=as.factor(tag_code)))+
+  geom_point(pch=21, size=3)+
+  geom_abline(linetype = 2) +
+  # facet_grid(brood_year~.)+
+  xlim(0, max(sar_df_pull$sar_cwt)) +
+  ylim(0, max(sar_df_pull$sar_total)) +
+  theme(legend.position = "none") +
+  theme(panel.border = element_rect(color = "black", fill = NA, size = 1))
+
+```
+
+## SAR_tables_figures {height="2500px"}
+
+### Figures {.tabset}
+
+#### Hatchery SAR Figures
+
+```{r, message=FALSE, warning=FALSE}
+#| label: fig-dat5
+#| fig-cap: 
+#|   - "Smolt-adult return calcualted from the raw release and return data across brood years and mean weight release groups."
+#|   - "Smolt-adult return calcualted from the raw release and return data across brood years and release month."
+#|   - "Smolt-adult return calcualted from the raw release and return data across brood years and release sites."
+#|   - "Smolt-adult return calcualted from the raw release and return data across brood years and julian days."
+
+### hatchery sar
+hatch_plots <-fate_plots(fate_type = "hatchery", rec_type = hatcheries)
+
+print(hatch_plots$rel_size) # sar by brood year & mean wt
+print(hatch_plots$rel_month) # sar by brood year & release month
+print(hatch_plots$rel_loc) # sar by release location
+print(hatch_plots$rel_jday) # sar by release timing (jday)
+```
+
+#### Spawngr SAR Figures
+
+```{r, message=FALSE, warning=FALSE}
+#| label: fig-dat6
+#| fig-cap: 
+#|   - "Smolt-adult return calcualted from the raw release and return data across brood years and mean weight release groups."
+#|   - "Smolt-adult return calcualted from the raw release and return data across brood years and release month."
+#|   - "Smolt-adult return calcualted from the raw release and return data across brood years and release sites."
+#|   - "Smolt-adult return calcualted from the raw release and return data across brood years and julian days."
+
+### spawngr sar
+# sar by brood year & mean wt
+spawngr_plots <-fate_plots(fate_type = "spawngr", rec_type = spawngr_recover)
+
+print(spawngr_plots$rel_size) # sar by brood year & mean wt
+print(spawngr_plots$rel_month) # sar by brood year & release month
+print(spawngr_plots$rel_loc) # sar by release location
+print(spawngr_plots$rel_jday) # sar by release timing (jday)
+```
+
+#### Fishery SAR Figures
+
+```{r, message=FALSE, warning=FALSE}
+#| label: fig-dat7
+#| fig-cap: 
+#|   - "Smolt-adult return calcualted for each fishery type."
+#|   - "Smolt-adult return calcualted by state landed"
+#|   - "Log of estimated recoveries for freshwater fisheries."
+#|   - "Log of estimated recoveries for marine fisheries."
+
+### fishery sar
+fishery_plots <-fate_plots(fate_type = "fishery", rec_type = fishery_recover)
+
+print(fishery_plots$fleet_fishery)
+print(fishery_plots$state_fishery)
+print(fishery_plots$stem_trib_fishery)
+print(fishery_plots$marine_fishery)
+```
+
+### Tables {.tabset}
+
+#### Hatchery SAR table
+
+```{r, message=FALSE, warning=FALSE}
+#| label: tbl-data3
+#| tbl-cap: 
+#|   - "Smolt-adult return calculated across brood years, mean weight-at-release, and time at release for hatchery fates."
+
+sar_df_fates[,c("species","brood_year","release_location_code","recovery_location_code",
+                "first_release_date_month","jday","avg_weight","releases","sar","fate")]%>%
+  filter(., fate == "hatchery" & recovery_location_code %in% hatcheries) %>%
+  arrange(brood_year, first_release_date_month, avg_weight) %>%
+  select(-c(brood_year,fate)) %>%
+  mutate(sar = sar*100) %>%
+  rename("month" = first_release_date_month, "sar (%)" = sar) %>%
+  kbl(row.names = NA) %>%
+  kable_classic(position="left",full_width = F, html_font = "Cambria") %>%
+  kable_styling(bootstrap_options = c("condensed")) %>%
+  scroll_box(height = "400px") %>%
+  pack_rows(index = table(filter(sar_df_fates, fate=="hatchery" & recovery_location_code %in% hatcheries)$brood_year))
+
+```
+
+#### Spawngr SAR Table
+
+```{r, message=FALSE, warning=FALSE}
+#| label: tbl-data5
+#| tbl-cap: 
+#|   - "Smolt-adult return calculated across brood years, mean weight-at-release, and time at release for spawngr fates."
+
+sar_df_fates[,c("species","brood_year","release_location_code","recovery_location_code",
+                "first_release_date_month","jday","avg_weight","releases","sar","fate")]%>%
+  filter(., fate == "spawngr" & recovery_location_code %in% spawngr_recover) %>%
+  arrange(brood_year, first_release_date_month, avg_weight) %>%
+  select(-c(brood_year,fate)) %>%
+  mutate(sar = sar*100) %>%
+  rename("month" = first_release_date_month, "sar (%)" = sar) %>%
+  kbl(row.names = NA) %>%
+  kable_classic(position="left",full_width = F, html_font = "Cambria") %>%
+  kable_styling(bootstrap_options = c("condensed")) %>%
+  scroll_box(height = "400px") %>%
+  pack_rows(index = table(filter(sar_df_fates, fate=="spawngr" & recovery_location_code %in% spawngr_recover)$brood_year))
+
+```
+
+#### Fishery SAR Table
+
+```{r, message=FALSE, warning=FALSE}
+#| label: tbl-data7
+#| tbl-cap: 
+#|   - "Smolt-adult return calculated across brood years, mean weight-at-release, and time at release for fishery fates."
+
+sar_df_fates[,c("species","brood_year","release_location_code","recovery_location_code",
+                "first_release_date_month","jday","avg_weight","releases","sar","fate")]%>%
+  filter(., fate == "fishery" & recovery_location_code %in% fishery_recover) %>%
+  arrange(brood_year, first_release_date_month, avg_weight) %>%
+  select(-c(brood_year,fate)) %>%
+  mutate(sar = sar*100) %>%
+  rename("month" = first_release_date_month, "sar (%)" = sar) %>%
+  kbl(row.names = NA) %>%
+  kable_classic(position="left",full_width = F, html_font = "Cambria") %>%
+  kable_styling(bootstrap_options = c("condensed")) %>%
+  scroll_box(height = "400px") %>%
+  pack_rows(index = table(filter(sar_df_fates, fate=="fishery" & recovery_location_code %in% fishery_recover)$brood_year))
+
+```
+
+## SASout
+
+### SAS {.tabset}
+
+#### Proportion-at-fate
+
+```{r, message=FALSE, warning=FALSE}
+#| label: fig-dat11
+#| fig-cap: 
+#|   - "Proportion-at-fate of the calculated smolt-adult-return across brood years."
+
+prop_at_fate <-aggregate(cbind(releases,recoveries)~fate+brood_year, data=sar_df_fates, FUN=sum)
+prop_at_fate$sar <-prop_at_fate$recoveries/prop_at_fate$releases
+
+ggplot(prop_at_fate, aes(x = brood_year, y = sar, fill = fate)) +
+  geom_col(colour = "black", position = "fill") +
+  scale_y_continuous(labels = scales::percent) +
+  scale_x_continuous(breaks=c(seq(min(prop_at_fate$brood_year),max(prop_at_fate$brood_year),1)))+
+  scale_fill_brewer(palette = "Pastel1")
+
+```
+
+#### SAS 
+
+```{r, message=FALSE, warning=FALSE}
+#| label: fig-dat12
+#| fig-cap: 
+#|   - "Smolt-adult-survival (SAS) calculated from fate-specific smolt-adult-return relative to a general SAS target for the queried species (red-dashed line)."
+
+sas_df <-sar_df %>% aggregate(recoveries~brood_year+tag_code+releases, data=., FUN=sum) %>%
+                     aggregate(cbind(releases,recoveries)~brood_year, data=., FUN=sum)
+sas_df$sas <-sas_df$recoveries/sas_df$releases
+
+ggplot(data=sas_df, aes(x=as.factor(brood_year), y=sas*100, group=1))+
+    geom_line(fill="black", size=1)+
+    geom_point(pch=21,size=2)+
+    # geom_hline(yintercept=sas_threshold, color="red",linetype=2, size=1.2)+
+    scale_y_continuous(limits=c(0,5), breaks=c(seq(0,5,1))) +
+    # facet_wrap(.~run, ncol=1)+
+    labs(x = "Brood Year", y = "SAS (%)", title = paste0("Smolt-adult-survival: system = ",params$system, ", run = ", params$run, ", species = ", params$sp))+
+    theme(axis.text.x = element_text(angle = 45, hjust = 1)) 
+
+```
