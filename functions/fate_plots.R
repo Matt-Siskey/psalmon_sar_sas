@@ -136,8 +136,8 @@ fate_plots <-function(fate_type, rec_type){
         state == "6" ~ "CA",
         state == "7" ~ "Ocean")) %>%
       filter(fate=="fishery") %>%
-      aggregate(recoveries ~ species + brood_year + release_location_code + hatchery_location_code + 
-                  first_release_date_month + jday + avg_weight + state_name + tag_code + releases, 
+      aggregate(cbind(recoveries,releases) ~ species + brood_year + release_location_code + hatchery_location_code + 
+                  first_release_date_month + jday + avg_weight + state_name + tag_code, 
                 data=., FUN=sum)
     
     sar_df_state$sar <-sar_df_state$recoveries/sar_df_state$releases
@@ -150,7 +150,50 @@ fate_plots <-function(fate_type, rec_type){
       theme(axis.text.x = element_text(angle = 45, hjust = 1)) # Angle x-axis labels for readability
 
     
-    return(list(fleet_fishery = fleet_fishery, state_fishery = state_fishery, stem_trib_fishery = stem_trib_fishery, marine_fishery = marine_fishery))
+    ### All-fate tables
+    sar_df_temp <-sar_df_hgmp 
+    sar_df_temp$state <-str_extract(sar_df_temp$recovery_location_code, "^.")
+    
+    sar_df_state <-sar_df_temp %>%
+      select(-c(sar_total,sar_cwt)) %>%
+      mutate(fate = case_when(fishery %in% fate_fishery ~ "fishery",
+                              fishery %in% fate_hatchery ~ "hatchery",
+                              fishery %in% fate_spawngr ~ "spawngr"))%>%
+      mutate(state_name = case_when(
+        state == "1" ~ "AK",
+        state == "2" ~ "CAN",
+        state == "3" ~ "WA",
+        state == "4" ~ "ID",
+        state == "5" ~ "OR",
+        state == "6" ~ "CA",
+        state == "7" ~ "Ocean")) %>%
+      filter(fate=="fishery") %>%
+      aggregate(cbind(number_cwt_estimated,total_released) ~ species + brood_year + fishery + release_stage + sampling_agency + state_name + tag_code, 
+                data=., FUN=sum)
+    
+    sar_df_state$sar <-sar_df_state$number_cwt_estimated/sar_df_state$total_released
+    
+    sar_df_wa <-filter(sar_df_state, state_name=="WA")
+    sar_df_nonwa <-filter(sar_df_state, state_name!="WA")
+    
+    wa_tab <-sar_df_wa %>%
+      select(-sar) %>%
+      aggregate(cbind(total_released, number_cwt_estimated) ~ release_stage + brood_year + fishery + sampling_agency, data=., FUN=sum) %>%
+      arrange(release_stage, brood_year, fishery, sampling_agency)
+    
+    wa_tab$sar_perc <-(wa_tab$number_cwt_estimated/wa_tab$total_released)*100
+    
+    nonwa_tab <-sar_df_nonwa %>%
+      select(-sar) %>%
+      aggregate(cbind(total_released, number_cwt_estimated) ~ release_stage + brood_year + sampling_agency, data=., FUN=sum) %>%
+      arrange(release_stage, sampling_agency, brood_year)
+    
+    nonwa_tab$sar_perc <-(nonwa_tab$number_cwt_estimated/nonwa_tab$total_released)*100
+    
+    write.csv(wa_tab, paste0(proj_drive,"outputs/wa_sar_tab_",params$system,".csv"),row.names=FALSE)
+    write.csv(nonwa_tab, paste0(proj_drive,"outputs/nonwa_sar_tab_",params$system,".csv"),row.names=FALSE)
+    
+    return(list(fleet_fishery = fleet_fishery, state_fishery = state_fishery, stem_trib_fishery = stem_trib_fishery, marine_fishery = marine_fishery, wa_tab = wa_tab, nonwa_tab = nonwa_tab))
   }
 }
   

@@ -1,0 +1,238 @@
+---
+title: "Fishbooks Program Performance"
+author: "Kris Warner & Matt Siskey"
+lightbox: true
+format: 
+  dashboard:
+    scrolling: true
+    embed-resources: true
+    self-contained-math: true
+    # code-tools: true
+    # code-fold: true
+    # code-overflow: wrap
+params:
+  facility_id: ["63","116"]
+  species_id: 5
+  run_id: 11
+  start_by: 2010
+  end_by: 2020
+---
+
+# In-hatchery Performance
+
+```{r}
+# rm(list=ls())
+
+# Load packages, several aren't used in this workflow
+pacman::p_load(rmisr, httr, magrittr, dplyr, purrr, stringr, tidyverse, knitr, kableExtra, ggplot2, plotly, odbc, RODBC,
+               RColorBrewer, jsonlite, janitor, keyring, mgcv, here, lubridate, tidygam, ggeffects, readr, glue)
+
+theme_set(theme_minimal())
+
+# fishbooks is stupid and doesnt use universal species coding, instead creating their own; chinook == 5
+# fishbooks stupidly recodes run as well; fall == 2, spring == 11
+# facilityId==63==LEWIS RIVER HATCHERY; ==116==SPEELYAI HATCHERY
+
+### connect to hatcheries db
+confb <- dbConnect(odbc(),
+                   Driver = "SQL Server",
+                   Server = "DFWDBOLYPWSQL3\\BUSPROD",
+                   # Server = "busprod.dfw.wa.lcl\busprod",
+                   Database = "Hatcheries",
+                   Trusted_Connection = "True")
+```
+
+## Fishbooks DBs & DB Columns {height="500px"}
+
+### Facility Information
+
+```{r}
+#| label: facility_tbl
+#| tbl-cap: 
+#|   - "Facilities included in this pull."
+
+### show all databases in fishbooks
+dbo_tables <- dbGetQuery(confb, "
+  SELECT TABLE_NAME 
+  FROM INFORMATION_SCHEMA.TABLES 
+  WHERE TABLE_SCHEMA = 'dbo' 
+    AND TABLE_TYPE = 'BASE TABLE'")
+
+### show all columns for all databases in fishbooks
+cols_all <- dbGetQuery(
+  confb,
+  "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, IS_NULLABLE
+   FROM INFORMATION_SCHEMA.COLUMNS
+   WHERE TABLE_SCHEMA = 'dbo'
+   ORDER BY TABLE_NAME, ORDINAL_POSITION")
+
+facility_types <- dbGetQuery(confb, sprintf("SELECT * FROM hatcheries.dbo.FACILITY_TYPE_LUT"))
+facility_details <- dbGetQuery(confb, sprintf("SELECT * FROM hatcheries.dbo.FACILITY"))
+
+facility_details[,c("FACILITY_Id","Name","Description")] %>%
+  filter(., FACILITY_Id %in% params$facility_id) %>%
+  kbl(format="html", row.names = NA)%>%
+  kable_classic(position="left", html_font = "Cambria")%>%
+  kable_styling(full_width = F, bootstrap_options = c("condensed")) #%>% pack_rows(index = table(sar_df$brood_year))
+
+```
+
+### Broodstock Data
+
+```{r}
+#| label: brood-tbl
+#| tbl-cap: 
+#|   - "Adult totals and mortalities for broodstock collected."
+
+brood <-dbGetQuery(confb, sprintf("SELECT * FROM hatcheries.dbo.BROOD"))
+event_adult <-dbGetQuery(confb, sprintf("SELECT * FROM hatcheries.dbo.EVENT_ADULT"))
+esc_rep <-dbGetQuery(confb, sprintf("SELECT * FROM hatcheries.dbo.vw_EscapementReport"))
+
+# How do other columns contribute to AdultTotal? Sometimes they add up to AdultTotal, other times they don't
+
+broodstock <-esc_rep %>%
+  filter(., FacilityId %in% params$facility_id) %>%
+  filter(., SpeciesId == params$species_id) %>%
+  filter(., RunId == params$run_id) %>%
+  filter(., BroodYear >= params$start_by & BroodYear <= params$end_by) %>%
+  # aggregate(AdultTotal ~ SpeciesId + RunId + BroodYear + broodCode + facilityName + FacilityId, data=., FUN=sum)
+  # aggregate(AdultTotal ~ SpeciesId + RunId + BroodYear + broodCode + facilityName + FacilityId + LethalSpawnTotal + LiveSpawnTotal + ReleaseTotal + ShipTotal + MortalityTotal + SurplusTotal, data=., FUN=sum)
+  aggregate(cbind(AdultTotal, MortalityTotal) ~ BroodYear + SpeciesId + RunId, data=., FUN=sum)
+
+broodstock$survival <-1-(broodstock$MortalityTotal/broodstock$AdultTotal)
+
+broodstock %>%
+  kbl(format="html", row.names = NA)%>%
+  kable_classic(position="left", html_font = "Cambria")%>%
+  kable_styling(full_width = F, bootstrap_options = c("condensed")) #%>% pack_rows(index = table(sar_df$brood_year))
+
+```
+
+## Moar {height="700px"}
+
+### EggTake/GreenEgg
+
+```{r}
+#| label: eggtake-tbl
+#| tbl-cap:
+#|   - "Count of eggs taken for spawning (i.e., green eggs)."
+
+event_detail <-dbGetQuery(confb, sprintf("SELECT * FROM hatcheries.dbo.v_EVENT_DETAIL")) 
+
+eggtake <-event_detail %>%
+  filter(., eventName %in% c("EggTake")) %>%
+  filter(., facilityId %in% params$facility_id) %>%
+  rename(BROOD_Id = broodId) %>%
+  left_join(brood[,c("BROOD_Id","BROOD_Code","SPECIES_Id","RUN_Id")], by="BROOD_Id") %>%
+  filter(., SPECIES_Id==params$species_id & RUN_Id==params$run_id) %>%
+  mutate(year = year(eventAppliedDate), month = month(eventAppliedDate), day = day(eventAppliedDate)) %>%
+  filter(., year >= params$start_by & year <= params$end_by) %>%
+  aggregate(eventDetailAmount ~ facilityId + BROOD_Id + eventName + BROOD_Code + SPECIES_Id + RUN_Id + year,  data=., FUN=sum) #endBalance, eventAmount
+
+eggtake %>%
+  kbl(format="html", row.names = NA)%>%
+  kable_classic(position="left", html_font = "Cambria")%>%
+  kable_styling(full_width = F, bootstrap_options = c("condensed")) #%>% pack_rows(index = table(sar_df$brood_year))
+
+```
+
+### Eyed-Egg
+
+```{r}
+#| label: eyedegg-tbl
+#| tbl-cap: 
+#|   - "Count of eyed-eggs and egg adjustments."
+
+### pull eyed-egg counts
+eyed_eggs <-event_detail %>%
+  filter(., eventName %in% c("Eye Up", "Egg Adjustment")) %>%
+  filter(., facilityId %in% params$facility_id) %>%
+  rename(BROOD_Id = broodId) %>%
+  left_join(brood[,c("BROOD_Id","BROOD_Code","SPECIES_Id","RUN_Id")], by="BROOD_Id") %>%
+  filter(., SPECIES_Id==params$species_id & RUN_Id==params$run_id) %>%
+  mutate(year = year(eventAppliedDate), month = month(eventAppliedDate), day = day(eventAppliedDate)) %>%
+  filter(., year >= params$start_by & year <= params$end_by) %>%
+  # aggregate(cbind(eventAmount, endBalance, eventDetailAmount) ~ facilityId + eventName + BROOD_Code + SPECIES_Id + RUN_Id + year,  data=., FUN=sum)   
+  aggregate(eventDetailAmount ~ facilityId + eventName + BROOD_Code + SPECIES_Id + RUN_Id + year,  data=., FUN=sum) #endBalance, eventAmount
+
+eyed_eggs %>%
+  kbl(format="html", row.names = NA)%>%
+  kable_classic(position="left", html_font = "Cambria")%>%
+  kable_styling(full_width = F, bootstrap_options = c("condensed")) #%>% pack_rows(index = table(sar_df$brood_year))
+
+
+```
+
+## Juvenile Data {height="700px"}
+
+```{r}
+#| label: juv-tbl
+#| tbl-cap: 
+#|   - "Count of juveniles and juvenile adjustments."
+
+### pull eyed-egg & juv counts
+juv <-event_detail %>%
+  filter(., eventName %in% c("Move/Join", "Fish Adjustment")) %>%
+  filter(., facilityId %in% params$facility_id) %>%
+  rename(BROOD_Id = broodId) %>%
+  left_join(brood[,c("BROOD_Id","BROOD_Code","SPECIES_Id","RUN_Id")], by="BROOD_Id") %>%
+  filter(., SPECIES_Id==params$species_id & RUN_Id==params$run_id) %>%
+  mutate(year = year(eventAppliedDate), month = month(eventAppliedDate), day = day(eventAppliedDate)) %>%
+  filter(., year >= params$start_by & year <= params$end_by) %>%
+  # aggregate(cbind(eventAmount, endBalance, eventDetailAmount) ~ facilityId + eventName + BROOD_Code + SPECIES_Id + RUN_Id + year,  data=., FUN=sum)   
+  aggregate(eventDetailAmount ~ facilityId + eventName + BROOD_Code + SPECIES_Id + RUN_Id + year,  data=., FUN=sum) #endBalance, eventAmount
+
+juv %>%
+  kbl(format="html", row.names = NA)%>%
+  kable_classic(position="left", html_font = "Cambria")%>%
+  kable_styling(full_width = F, bootstrap_options = c("condensed")) #%>% pack_rows(index = table(sar_df$brood_year))
+
+
+```
+
+
+<!-- ### pull adult fish data (broodstock collection) -->
+<!-- adult_fish <- dbGetQuery(confb, sprintf(" -->
+<!--     SELECT  -->
+<!--         f.description AS Facility_Name, -->
+<!--         e.FACILITY_Id,  -->
+<!--         b.Brood_Year, -->
+<!--         s.description AS Species_Name, -->
+<!--         r.description AS Run_Name, -->
+<!--         ead.Description AS Adult_Description, -->
+<!--         ea.MARK_TYPE_CLIP1_ID, -->
+<!--         ea.CONTAINER_TYPE_Id, -->
+<!--         e.Applied_Date, -->
+<!--         e.Event_desc, -->
+<!--         e.EVENT_TYPE_Id, -->
+<!--         et.Description AS Event_Type_Description, -->
+<!--         ea.Male_num,  -->
+<!--         ea.Female_num, -->
+<!--         ea.Jack_num,  -->
+<!--         ea.Adult_num -->
+<!--     FROM hatcheries.dbo.EVENT_ADULT ea -->
+<!--     INNER JOIN hatcheries.dbo.EVENT e  -->
+<!--         ON ea.EVENT_Id = e.EVENT_Id -->
+<!--     LEFT JOIN hatcheries.dbo.BROOD b  -->
+<!--         ON e.BROOD_Id = b.BROOD_Id -->
+<!--     LEFT JOIN hatcheries.dbo.FACILITY f  -->
+<!--         ON e.FACILITY_Id = f.FACILITY_Id -->
+<!--     LEFT JOIN hatcheries.dbo.SPECIES_LUT s  -->
+<!--         ON b.SPECIES_Id = s.SPECIES_Id -->
+<!--     LEFT JOIN hatcheries.dbo.RUN_LUT r  -->
+<!--         ON b.RUN_Id = r.RUN_Id -->
+<!--     LEFT JOIN hatcheries.dbo.EVENT_TYPE_LUT et -->
+<!--         ON e.EVENT_TYPE_Id = et.EVENT_TYPE_Id -->
+<!--     LEFT JOIN hatcheries.dbo.EVENT_ADULT_DETAIL_LUT ead  -->
+<!--         ON ea.Event_Detail_Id = ead.EVENT_ADULT_DETAIL_Id -->
+<!--     WHERE b.Brood_Year >= %d AND b.Brood_Year <= %d; -->
+<!-- ", start_by, end_by)) -->
+
+<!-- lewis_spck <-bs_fish %>% -->
+<!--   filter(Facility_Name == "LEWIS RIVER HATCHERY") %>% -->
+<!--   filter(Species_Name == "CHINOOK") %>% -->
+<!--   filter(Run_Name == "SPRING") -->
+
+<!-- ggplot(lewis_spck, aes(x=Applied_Date,y=Adult_num, group=Event_Type_Description, fill=Event_Type_Description)) + -->
+<!--   geom_col()+ -->
+<!--   facet_wrap(Brood_Year~., scales="free") -->

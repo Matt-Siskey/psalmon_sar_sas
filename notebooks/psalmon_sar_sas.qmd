@@ -4,11 +4,11 @@ author: "Kris Warner & Matt Siskey"
 params:
   smolt: true
   sp: "1"
-  run: "1"
-  system: "r5_lewis"
+  run: "3"
+  system: "r6_hoodsport"
   yr_trim: true
-  yr_start: 2013
-  yr_end: 2019
+  yr_start: 2000
+  yr_end: 2020
   adult_age: 3
   cwt_expanded: "sar_total" # sar_total, sar_cwt
   dash_ms: "ms"
@@ -79,6 +79,7 @@ hatcheries <-unique(filter(ruleset, system == params$system & loc_col == "hatche
 pull_RMIS_dfs <-pull_RMIS()
 len_wt_df     <-pull_RMIS_dfs$len_wt_df
 sar_df_pull   <-pull_RMIS_dfs$sar_df_pull
+sar_df_hgmp   <-pull_RMIS_dfs$sar_df_hgmp
 smolt_mm      <-pull_RMIS_dfs$smolt_mm
 loc_all       <-pull_RMIS_dfs$loc_all
 rel_agency    <-pull_RMIS_dfs$report_rel_rel
@@ -638,6 +639,9 @@ sar_df_fates[,c("species","brood_year","release_location_code","recovery_locatio
 #| label: tbl-data7
 #| tbl-cap: 
 #|   - "Smolt-adult return calculated across brood years, mean weight-at-release, and time at release for fishery fates."
+
+
+
 
 sar_df_fates[,c("species","brood_year","release_location_code","recovery_location_code",
                 "first_release_date_month","jday","avg_weight","releases","sar","fate")]%>%

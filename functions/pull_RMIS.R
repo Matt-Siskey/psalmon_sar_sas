@@ -101,6 +101,7 @@ pull_RMIS <-function(){
   
   ### Filter out untagged fish, create jday, round avg_weight, and aggregate based on specified groupings
   if(params$run!="NA"){
+    # this rel_agg used for everything
     rel_agg <-rel_dat %>% filter(!grepl("!",tag_code_or_release_id)) %>%
       filter(run==params$run) %>%
       mutate(avg_weight = ifelse(avg_weight < 5, round(avg_weight),round(avg_weight, digits = -1))) %>%
@@ -110,6 +111,18 @@ pull_RMIS <-function(){
                   first_release_date_month + tag_code_or_release_id + jday + avg_weight + release_stage_assigned,
                 data=., FUN=sum) %>%
       rename(tag_code = tag_code_or_release_id)
+    
+    # this rel_agg used for hgmp reporting
+    rel_agg_hgmp <-rel_dat %>% filter(!grepl("!",tag_code_or_release_id)) %>%
+      filter(run==params$run) %>%
+      mutate(avg_weight = ifelse(avg_weight < 5, round(avg_weight),round(avg_weight, digits = -1))) %>%
+      mutate(first_release_date = make_date(first_release_date_year, first_release_date_month, first_release_date_day)) %>%
+      mutate(jday = yday(first_release_date)) %>%
+      aggregate(cwt_released ~ species + brood_year + release_location_code + hatchery_location_code + stock_location_code +
+                  first_release_date_month + tag_code_or_release_id + jday + avg_weight + release_stage,
+                data=., FUN=sum) %>%
+      rename(tag_code = tag_code_or_release_id)    
+    
   }
   if(params$run=="NA"){
     rel_agg <-rel_dat[is.na(rel_dat$run),] %>% filter(!grepl("!",tag_code_or_release_id)) %>%
@@ -147,11 +160,17 @@ pull_RMIS <-function(){
   
   rec_cwt_df$age <-rec_cwt_df$recovery_date_year-rec_cwt_df$brood_year
   
+  # this rec_join is used for everything
   rec_join <-rec_cwt_df %>% filter(., age >= params$adult_age) %>%
     # filter(., !is.na(length)) %>%
     # aggregate(number_cwt_estimated ~ species + recovery_location_code + fishery + gear + tag_code + length, data=., FUN=sum)
     aggregate(number_cwt_estimated ~ species + recovery_location_code + fishery + gear + tag_code, data=., FUN=sum)
   
+  # this rec_join is only used for HGMP reporting
+  rec_join_hgmp <-rec_cwt_df %>% filter(., age >= params$adult_age) %>%
+    # filter(., !is.na(length)) %>%
+    # aggregate(number_cwt_estimated ~ species + recovery_location_code + fishery + gear + tag_code + length, data=., FUN=sum)
+    aggregate(number_cwt_estimated ~ species + recovery_location_code + fishery + gear + tag_code + sampling_agency, data=., FUN=sum)
   
   ##############################
   ###### [CatchSample] (exp)
@@ -178,6 +197,19 @@ pull_RMIS <-function(){
   report_samp_rec <-table(rec_cwt_df$sampling_agency, rec_cwt_df$reporting_agency)
   report_rel_rel  <-table(rel_df$release_agency, rel_df$reporting_agency)
   
-  return(list(len_wt_df=len_wt_df, sar_df_pull=sar_df_pull, smolt_mm=smolt_mm, loc_all=loc_all, report_samp_rec=report_samp_rec, report_rel_rel=report_rel_rel, tag_rate_df=tag_rate_df))
+  
+  # this join used for hgmp reporting
+  sar_df_hgmp <-rel_agg_hgmp %>%
+    left_join(., rec_join_hgmp[,c("tag_code","number_cwt_estimated","recovery_location_code","fishery",'sampling_agency')], by = "tag_code") %>%
+    aggregate(cbind(cwt_released, number_cwt_estimated) ~ species + brood_year + release_location_code + hatchery_location_code + 
+                                                          tag_code + release_stage + sampling_agency + recovery_location_code + fishery,
+              data=., FUN=sum) %>%
+    left_join(., tag_rate_df[,c("tag_code", "tag_rate","total_released")], by="tag_code")
+  
+  sar_df_hgmp$sar_cwt             <-sar_df_hgmp$number_cwt_estimated/sar_df_hgmp$cwt_released
+  sar_df_hgmp$number_cwt_expanded <-sar_df_hgmp$number_cwt_estimated/sar_df_hgmp$tag_rate 
+  sar_df_hgmp$sar_total           <-sar_df_hgmp$number_cwt_expanded/sar_df_hgmp$total_released
+  
+  return(list(len_wt_df=len_wt_df, sar_df_pull=sar_df_pull, smolt_mm=smolt_mm, loc_all=loc_all, sar_df_hgmp=sar_df_hgmp, tag_rate_df=tag_rate_df))
   print("got RMIS data")
 }
